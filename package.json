@@ -6,6 +6,9 @@
   "bin": {
     "create-xerobi": "./bin/index.js"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "bin",
     "templates"
