@@ -1,0 +1,35 @@
+{
+  "name": "create-xerobi",
+  "version": "0.1.2",
+  "description": "Scaffold opinionated Xerobi Lab projects (Cloudflare Workers + Hono + D1 + KV + R2 + React)",
+  "type": "module",
+  "bin": {
+    "create-xerobi": "./bin/index.js"
+  },
+  "files": [
+    "bin",
+    "templates"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "cloudflare",
+    "cloudflare-workers",
+    "hono",
+    "d1",
+    "scaffold",
+    "cli",
+    "xerobi",
+    "xerobilab"
+  ],
+  "license": "MIT",
+  "author": "Anis Afifi",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anisafifi/create-xerobi"
+  },
+  "dependencies": {
+    "@clack/prompts": "^0.7.0"
+  }
+}

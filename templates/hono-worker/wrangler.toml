@@ -1,0 +1,20 @@
+name = "__PROJECT_NAME__"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+compatibility_flags = ["nodejs_compat"]
+
+# D1_START
+[[d1_databases]]
+binding = "DB"
+database_name = "__PROJECT_NAME__-db"
+database_id = "REPLACE_WITH_D1_ID"
+# D1_END
+
+# R2_START
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "__PROJECT_NAME__-bucket"
+# R2_END
+
+[vars]
+ENVIRONMENT = "development"
