@@ -1,7 +1,7 @@
 {
   "name": "create-xerobi",
-  "version": "0.1.6",
-  "description": "Scaffold opinionated Xerobi Lab projects (Cloudflare Workers + Hono + D1 + KV + R2 + React)",
+  "version": "0.4.0",
+  "description": "Scaffold Xerobi Lab projects: Hono backend, TanStack Start (React Query) frontend, Astro static, all with @xerobi/ui",
   "type": "module",
   "bin": {
     "create-xerobi": "./bin/index.js"
@@ -10,8 +10,7 @@
     "access": "public"
   },
   "files": [
-    "bin",
-    "templates"
+    "bin"
   ],
   "engines": {
     "node": ">=18"
@@ -24,7 +23,8 @@
     "scaffold",
     "cli",
     "xerobi",
-    "xerobilab"
+    "xerobilab",
+    "bun"
   ],
   "license": "MIT",
   "author": "Anis Afifi",
