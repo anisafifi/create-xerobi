@@ -51,10 +51,22 @@ create-xerobi my-test-app
 
 ## Publishing
 
-Automated via GitHub Actions (`.github/workflows/publish.yml`).
+Publishing uses npm Trusted Publishing (OIDC) via GitHub Actions
+(`.github/workflows/publish.yml`). There is no `NPM_TOKEN` secret.
 
 1. `npm version patch` (or minor / major), then `git push && git push --tags`.
-2. Create a GitHub Release for that tag (e.g. `v0.2.0`).
-3. The workflow checks the tag matches `package.json` and publishes to npm.
+2. Create a GitHub Release for that tag (e.g. `v0.5.0`).
+3. The workflow checks the tag matches `package.json`, then runs `npm publish`
+   with a short-lived OIDC credential. Provenance is attached automatically.
 
-One-time setup: add an npm Automation token as the repo secret `NPM_TOKEN`.
+### One-time setup
+
+On npmjs.com open the package, then Settings, Trusted Publisher, GitHub Actions, and enter:
+
+- Organization or user: `anisafifi`
+- Repository: `create-xerobi`
+- Workflow filename: `publish.yml`
+
+The `repository.url` in `package.json` must match the GitHub repo. Once publishing works,
+you can delete any old `NPM_TOKEN` repo secret and set the package's publishing access to
+"Require two-factor authentication and disallow tokens".

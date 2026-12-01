@@ -1,6 +1,7 @@
 name: Publish to npm
 
-# Publishes whenever a GitHub Release is published.
+# Publishes whenever a GitHub Release is published, using npm Trusted Publishing (OIDC).
+# No NPM_TOKEN secret is needed: npm trusts this exact repo + workflow file.
 # Workflow:
 #   1. Bump "version" in package.json (e.g. via `npm version patch`) and push.
 #   2. Create a GitHub Release with a tag matching that version, e.g. v0.2.0.
@@ -14,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # enables npm provenance
+      id-token: write # required for npm Trusted Publishing (OIDC) and provenance
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,8 +23,12 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
+
+      # Trusted Publishing needs npm >= 11.5.1
+      - name: Update npm
+        run: npm install -g npm@latest
 
       - name: Install dependencies
         run: npm ci
@@ -37,7 +42,7 @@ jobs:
             exit 1
           fi
 
+      # No NODE_AUTH_TOKEN here on purpose: npm exchanges the GitHub OIDC token for a
+      # short-lived publish credential. Provenance is attached automatically.
       - name: Publish to npm
-        run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public
