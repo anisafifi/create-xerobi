@@ -1,3 +1,4 @@
+
 # Copyright (c) 2026 Xerobi Labs (https://xerobi.com)
 # SPDX-License-Identifier: MIT
 # Author: Anis Afifi
@@ -13,20 +14,19 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Syntax check
-        run: node --check bin/index.js
+        run: bun run --bun node --check bin/index.js
 
       - name: Verify package contents
-        run: npm pack --dry-run
+        run: bun pm pack --dry-run

@@ -1,15 +1,10 @@
+
 # Copyright (c) 2026 Xerobi Labs (https://xerobi.com)
 # SPDX-License-Identifier: MIT
 # Author: Anis Afifi
 
 name: Publish to npm
 
-# Publishes whenever a GitHub Release is published, using npm Trusted Publishing (OIDC).
-# No NPM_TOKEN secret is needed: npm trusts this exact repo + workflow file.
-# Workflow:
-#   1. Bump "version" in package.json (e.g. via `npm version patch`) and push.
-#   2. Create a GitHub Release with a tag matching that version, e.g. v0.2.0.
-#   3. This workflow verifies the tag matches package.json, then publishes.
 on:
   release:
     types: [published]
@@ -17,12 +12,17 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
+
     permissions:
       contents: read
-      id-token: write # required for npm Trusted Publishing (OIDC) and provenance
+      id-token: write
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -30,23 +30,23 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
-      # Trusted Publishing needs npm >= 11.5.1
+      # npm Trusted Publishing requires npm >= 11.5.1
       - name: Update npm
         run: npm install -g npm@latest
 
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Verify tag matches package.json version
         run: |
           PKG_VERSION="v$(node -p "require('./package.json').version")"
           TAG_NAME="${GITHUB_REF_NAME}"
+
           if [ "$PKG_VERSION" != "$TAG_NAME" ]; then
             echo "Release tag ($TAG_NAME) does not match package.json version ($PKG_VERSION)"
             exit 1
           fi
 
-      # No NODE_AUTH_TOKEN here on purpose: npm exchanges the GitHub OIDC token for a
-      # short-lived publish credential. Provenance is attached automatically.
+      # npm Trusted Publishing via GitHub OIDC
       - name: Publish to npm
         run: npm publish --access public
