@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Xerobi Labs (https://xerobi.com)
+// SPDX-License-Identifier: MIT
+// Author: Anis Afifi
+
 import { spawnSync } from 'node:child_process'
 
 const diff = spawnSync('git', ['diff', '--cached', '--no-ext-diff', '--unified=0', '--binary'], {
