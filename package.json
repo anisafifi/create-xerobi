@@ -1,6 +1,6 @@
 {
   "name": "create-xerobi",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Scaffold Xerobi Lab projects: Hono backend, TanStack Start (React Query) frontend, Astro static, all with @xerobi/ui",
   "type": "module",
   "bin": {
