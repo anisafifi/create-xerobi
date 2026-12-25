@@ -39,10 +39,10 @@ const LIBRARIES = [
     needsHono: true,
   },
   {
-    value: 'nanoid',
-    label: 'nanoid',
-    hint: 'tiny unique ID generator',
-    deps: ['nanoid'],
+    value: 'idgen',
+    label: '@xerobi/idgen',
+    hint: 'prefixed IDs, UUID, ULID, OTP',
+    deps: ['@xerobi/idgen'],
   },
   {
     value: 'zod',
@@ -85,14 +85,42 @@ function hasBun() {
 
 const UI_PACKAGE = '@xerobi/ui'
 
-/** Backend: Cloudflare Workers + Hono via create-cloudflare. */
+// Cloudflare CLI, pinned to its major version. It replaces create-cloudflare (C3).
+const CF = 'cf@1'
+const MIN_NODE = [22, 19]
+
+const HONO_ENTRY = `import { env } from 'cloudflare:workers'
+import { Hono } from 'hono'
+
+const app = new Hono()
+
+app.get('/', (c) => c.text(\`Hello \${env.WORLD}!\`))
+
+export default app
+`
+
+function editPackageJson(appDir, edit) {
+  const path = join(appDir, 'package.json')
+  const pkg = JSON.parse(readFileSync(path, 'utf-8'))
+  edit(pkg)
+  writeFileSync(path, `${JSON.stringify(pkg, null, 2)}\n`)
+}
+
+/** Backend: `cf init` creates a plain Worker, then we put Hono on top. */
 function scaffoldBackend(cwd, dir) {
-  const r = run(
-    'bun',
-    ['create', 'cloudflare@latest', dir, '--framework=hono', '--no-git', '--no-deploy'],
-    { cwd },
-  )
-  return r.status === 0 && existsSync(join(cwd, dir, 'package.json'))
+  const r = run('bunx', [CF, 'init', dir, '--package-manager', 'bun', '--no-install'], { cwd })
+  const appDir = join(cwd, dir)
+  if (r.status !== 0 || !existsSync(join(appDir, 'package.json'))) return false
+
+  writeFileSync(join(appDir, 'src', 'index.ts'), HONO_ENTRY)
+  // Biome formats and lints; Vite+ keeps the Workers-aware lint and type check.
+  editPackageJson(appDir, (pkg) => {
+    pkg.scripts.check = 'cf workers types && biome check . && vp check --no-fmt'
+    pkg.scripts.format = 'biome check --write .'
+    // cf's default passes --no-lint too, which leaves Vite+ with nothing to run.
+    pkg.scripts.typecheck = 'cf workers types && vp check --no-fmt'
+  })
+  return run('bun', ['add', 'hono'], { cwd: appDir }).status === 0
 }
 
 /**
@@ -125,8 +153,7 @@ function scaffoldFrontend(cwd, dir) {
 }
 
 /**
- * Static: Astro (minimal) + React integration for Cloudflare Pages.
- * Astro builds to ./dist, which is deployed with `wrangler pages deploy`.
+ * Static: Astro (minimal) + React integration, set up for Cloudflare Workers with `cf init .`.
  */
 function scaffoldStatic(cwd, dir) {
   const r = run(
@@ -153,26 +180,12 @@ function scaffoldStatic(cwd, dir) {
   // Adds @astrojs/react, react, react-dom and updates astro.config
   const add = run('bunx', ['astro', 'add', 'react', '--yes'], { cwd: appDir })
   if (add.status !== 0) p.log.warn('`astro add react` failed. Run `bunx astro add react` manually.')
-  run('bun', ['add', '-d', 'wrangler'], { cwd: appDir })
-
-  writeFileSync(
-    join(appDir, 'wrangler.jsonc'),
-    JSON.stringify(
-      {
-        $schema: 'node_modules/wrangler/config-schema.json',
-        name: dir,
-        compatibility_date: new Date().toISOString().slice(0, 10),
-        pages_build_output_dir: './dist',
-      },
-      null,
-      2,
-    ) + '\n',
-  )
-  const pkgPath = join(appDir, 'package.json')
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'))
-  pkg.scripts = { ...pkg.scripts, deploy: 'astro build && wrangler pages deploy' }
-  writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
-  return true
+  // Closed stdin keeps cf non-interactive. It adds the adapter, config and deploy script.
+  const init = run('bunx', [CF, 'init', '.'], {
+    cwd: appDir,
+    stdio: ['ignore', 'inherit', 'inherit'],
+  })
+  return init.status === 0 && existsSync(join(appDir, 'cloudflare.config.ts'))
 }
 
 /** Installs the Xerobi design system (and everything else still missing) in an app directory. */
@@ -185,16 +198,15 @@ function installUi(appDir) {
     )
 }
 
-/** Give the Worker a unique name (create-cloudflare derives it from the directory name). */
-function renameWorker(appDir, from, to) {
-  for (const file of ['wrangler.jsonc', 'wrangler.json', 'wrangler.toml']) {
-    const path = join(appDir, file)
-    if (!existsSync(path)) continue
-    const text = readFileSync(path, 'utf-8')
-      .replace(`"name": "${from}"`, `"name": "${to}"`)
-      .replace(`name = "${from}"`, `name = "${to}"`)
-    writeFileSync(path, text)
+/** Set the Worker name in cloudflare.config.ts (templates ship their own default). */
+function renameWorker(appDir, name) {
+  const path = join(appDir, 'cloudflare.config.ts')
+  if (!existsSync(path)) {
+    p.log.warn(`No cloudflare.config.ts in ${appDir}; set the Worker name yourself.`)
+    return
   }
+  const text = readFileSync(path, 'utf-8').replace(/(\bname:\s*)(['"])[^'"]*\2/, `$1$2${name}$2`)
+  writeFileSync(path, text)
 }
 
 function createSrcFolders(appDir) {
@@ -229,20 +241,79 @@ function installLibraries(appDir, selected) {
   if (failed) p.log.warn('Some packages failed to install. Re-run `bun add <pkg>` manually.')
 }
 
-function initGitRepo(dir) {
-  const git = (...args) => spawnSync('git', args, { cwd: dir, stdio: 'ignore' }).status === 0
-  if (git('init')) {
-    git('add', '-A')
-    git('commit', '-m', 'Initial commit')
-    p.log.success('Git repository initialized')
+/** Lets Biome parse Tailwind v4, and skips CSS lint rules the templates do not pass. */
+function configureCss(rootDir) {
+  const path = ['biome.jsonc', 'biome.json']
+    .map((name) => join(rootDir, name))
+    .find((file) => existsSync(file))
+  if (!path) return
+  try {
+    const config = JSON.parse(readFileSync(path, 'utf-8'))
+    // public/ holds static assets copied as they are.
+    config.files = { includes: ['**', '!**/public'] }
+    config.css = { parser: { tailwindDirectives: true }, linter: { enabled: false } }
+    writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`)
+  } catch {
+    p.log.warn(`Enable css.parser.tailwindDirectives in ${path} yourself.`)
+  }
+}
+
+/**
+ * Installs the Xerobi tooling at the project root, then runs both init commands:
+ * xerobi-setup (hooks, commitlint, Gitleaks, GitHub files) and xerobi-biome (config, scripts).
+ */
+function setupTooling(rootDir, initGit) {
+  p.log.step('Installing Xerobi dev tooling ...')
+  const add = run('bun', ['add', '-d', '@xerobi/dev-setup', '@biomejs/biome', '@xerobi/biome'], {
+    cwd: rootDir,
+  })
+  if (add.status !== 0) {
+    p.log.warn('Could not install the Xerobi dev tooling. Add it manually.')
+    return
+  }
+
+  const bin = (name, ...args) => run('bun', ['x', '--no-install', name, ...args], { cwd: rootDir })
+
+  // xerobi-setup needs a Git repository. It goes first so only one Biome config is created.
+  if (initGit) {
+    const setup = bin(
+      'xerobi-setup',
+      '--yes',
+      '--template',
+      'javascript',
+      '--package-manager',
+      'bun',
+      '--no-publish',
+    )
+    if (setup.status !== 0) p.log.warn('xerobi-setup failed. Run `bunx xerobi-setup` manually.')
   } else {
-    p.log.warn('git init failed (is git installed?)')
+    p.log.warn('Skipped xerobi-setup (no Git). Run `git init && bunx xerobi-setup` later.')
+  }
+
+  if (bin('xerobi-biome').status !== 0) p.log.warn('Run `bunx xerobi-biome` manually.')
+  configureCss(rootDir)
+  bin('biome', 'check', '--write', '.')
+}
+
+function commitAll(dir) {
+  const git = (...args) => spawnSync('git', args, { cwd: dir, stdio: 'ignore' }).status === 0
+  // --no-verify: hooks are for your changes, not the generated baseline.
+  if (git('add', '-A') && git('commit', '--no-verify', '-m', 'chore: initial commit')) {
+    p.log.success('Created the initial commit')
+  } else {
+    p.log.warn('Initial commit failed (check your git user.name and user.email).')
   }
 }
 
 async function main() {
   console.log()
   p.intro('create-xerobi — Xerobi Lab project scaffolder')
+
+  const [major, minor] = process.versions.node.split('.').map(Number)
+  if (major < MIN_NODE[0] || (major === MIN_NODE[0] && minor < MIN_NODE[1])) {
+    p.cancel(`Node.js ${MIN_NODE.join('.')}+ is required by the Cloudflare CLI.`)
+    process.exit(1)
+  }
 
   if (!hasBun()) {
     p.cancel('Bun is required. Install it from https://bun.sh and try again.')
@@ -259,7 +330,7 @@ async function main() {
       },
       { value: 'backend', label: 'Backend', hint: 'Cloudflare Workers + Hono' },
       { value: 'frontend', label: 'Frontend', hint: 'TanStack Start on Cloudflare Workers' },
-      { value: 'static', label: 'Static frontend', hint: 'Astro on Cloudflare Pages' },
+      { value: 'static', label: 'Static frontend', hint: 'Astro on Cloudflare Workers' },
     ],
   })
   if (p.isCancel(type)) return p.cancel('Cancelled.')
@@ -270,8 +341,8 @@ async function main() {
     initialValue: process.argv[2] ?? '',
     validate: (value) => {
       if (!value) return 'Project name is required'
-      if (!/^[a-z0-9][a-z0-9-_]*$/.test(value)) {
-        return 'Use lowercase letters, numbers, - and _ only'
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(value)) {
+        return 'Use lowercase letters, numbers and - only'
       }
       if (existsSync(join(process.cwd(), value))) return 'Directory already exists'
     },
@@ -309,24 +380,33 @@ async function main() {
             'dev:web': 'bun run --cwd apps/web dev',
             'deploy:api': 'bun run --cwd apps/api deploy',
             'deploy:web': 'bun run --cwd apps/web deploy',
+            typecheck: "bun run --filter '*' typecheck",
+            test: "bun run --filter '*' test",
           },
         },
         null,
         2,
       ) + '\n',
     )
+    // api (Vite+) and web (Vite) need different `vite` packages, so do not hoist them.
+    writeFileSync(join(rootDir, 'bunfig.toml'), '[install]\nlinker = "isolated"\n')
     writeFileSync(
       join(rootDir, '.gitignore'),
-      'node_modules\ndist\n.wrangler\n.output\n.env\n.dev.vars\n',
+      'node_modules\ndist\n.cloudflare\n.wrangler\n.output\n.env\n.dev.vars\n',
     )
 
-    p.log.step('Backend: bun create cloudflare@latest (Hono) ...')
+    p.log.step('Backend: cf init + Hono ...')
     if (!scaffoldBackend(appsDir, 'api')) return p.cancel('Backend scaffolding failed.')
-    p.log.step('Frontend: bun create cloudflare@latest (TanStack Start, React Query) ...')
+    p.log.step('Frontend: TanStack Start, React Query ...')
     if (!scaffoldFrontend(appsDir, 'web')) return p.cancel('Frontend scaffolding failed.')
 
-    renameWorker(join(appsDir, 'api'), 'api', `${projectName}-api`)
-    renameWorker(join(appsDir, 'web'), 'web', `${projectName}-web`)
+    renameWorker(join(appsDir, 'api'), `${projectName}-api`)
+    renameWorker(join(appsDir, 'web'), `${projectName}-web`)
+
+    // Bun would otherwise satisfy web's `vite` range with the api's Vite+ alias (no `vite` bin).
+    editPackageJson(join(appsDir, 'web'), (pkg) => {
+      pkg.devDependencies.vite = `npm:vite@${pkg.devDependencies.vite}`
+    })
 
     // One lockfile at the root instead of one per app
     for (const app of readdirSync(appsDir)) {
@@ -357,6 +437,7 @@ async function main() {
       p.cancel('Scaffolding did not finish.')
       process.exit(1)
     }
+    renameWorker(rootDir, projectName)
     if (type === 'backend') {
       createSrcFolders(rootDir)
       installLibraries(rootDir, selected)
@@ -365,7 +446,12 @@ async function main() {
     }
   }
 
-  if (initGit) initGitRepo(rootDir)
+  // Init before tooling so hooks can be installed; commit once everything is in place.
+  const hasGit =
+    initGit && spawnSync('git', ['init'], { cwd: rootDir, stdio: 'ignore' }).status === 0
+  if (initGit && !hasGit) p.log.warn('git init failed (is git installed?)')
+  setupTooling(rootDir, hasGit)
+  if (hasGit) commitAll(rootDir)
 
   const next =
     type === 'fullstack'
