@@ -30,7 +30,7 @@
   "author": "Anis Afifi",
   "repository": {
     "type": "git",
-    "url": "https://github.com/anisafifi/create-xerobi"
+    "url": "https://github.com/xerobi/create-xerobi"
   },
   "dependencies": {
     "@clack/prompts": "^0.7.0"
