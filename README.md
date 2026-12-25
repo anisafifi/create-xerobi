@@ -17,12 +17,12 @@ Requires [Bun](https://bun.sh) on your PATH.
 
 1. Asks what you are building:
 
-   | Option | Result |
-   | --- | --- |
-   | Backend + Frontend | Bun workspaces monorepo: `apps/api` (Hono) + `apps/web` (TanStack Start) |
-   | Backend | `bun create cloudflare@latest <name> --framework=hono` (Workers) |
-   | Frontend | TanStack Start (React, Vite, Cloudflare deployment) + TanStack Query + `@xerobi/ui` |
-   | Static frontend | Astro (minimal) + `@astrojs/react` + `@xerobi/ui`, deployed to Cloudflare Pages |
+   | Option             | Result                                                                              |
+   | ------------------ | ----------------------------------------------------------------------------------- |
+   | Backend + Frontend | Bun workspaces monorepo: `apps/api` (Hono) + `apps/web` (TanStack Start)            |
+   | Backend            | `bun create cloudflare@latest <name> --framework=hono` (Workers)                    |
+   | Frontend           | TanStack Start (React, Vite, Cloudflare deployment) + TanStack Query + `@xerobi/ui` |
+   | Static frontend    | Astro (minimal) + `@astrojs/react` + `@xerobi/ui`, deployed to Cloudflare Pages     |
 
    The frontend runs `bunx @tanstack/cli@latest create <name> --framework react --build-tool vite
    --deployment cloudflare --add-ons tanstack-query --no-install --no-git -y`, so nothing is prompted.

@@ -41,5 +41,10 @@
     "@commitlint/config-conventional": "^21.3.0",
     "@xerobi/biome": "^0.2.8",
     "lefthook": "^2.3.3"
+  },
+  "scripts": {
+    "check": "biome check .",
+    "fix": "biome check --write .",
+    "lint:plugins": "biome lint --only=plugin ."
   }
 }

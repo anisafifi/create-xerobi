@@ -4,5 +4,6 @@
     "enabled": true,
     "clientKind": "git",
     "useIgnoreFile": true
-  }
+  },
+  "plugins": ["@xerobi/biome/presets/recommended"]
 }
